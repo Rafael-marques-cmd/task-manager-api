@@ -103,12 +103,14 @@ curl -X POST -H "Accept: application/json" -H "Content-Type: application/json" \
   http://localhost:8080/api/tasks
 ```
 
-Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `status` (opcional: `pending`, `in_progress` ou `done`; padrão `pending`), `due_date` (opcional, data). Campos fora dessa lista, como `user_id`, são ignorados.
+Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `status` (opcional: `pending`, `in_progress` ou `done`; padrão `pending`), `due_date` (opcional, formato `AAAA-MM-DD`). Campos fora dessa lista, como `user_id`, são ignorados.
 
 ## Decisões
 
 - **Usuário fixo até existir autenticação.** A autenticação ficou fora da v1, mas a coluna `tasks.user_id` continua obrigatória. Por enquanto, todas as tarefas pertencem ao usuário `test@example.com`, criado pelo `DatabaseSeeder`. Quando o Sanctum entrar, o dono passa a ser `auth()->user()`.
 - **Service só quando há regra.** O `TaskService` não conhece HTTP: recebe o dono e os dados já validados. Quem resolve o dono é o Controller (`TaskController::owner()`), então a troca do usuário fixo pela autenticação acontece só ali.
+- **Mensagens de validação em português sem duplicar regras.** `APP_LOCALE=pt_BR` e as traduções ficam em `lang/pt_BR/validation.php` (uma mensagem por **regra** e um nome amigável por **campo**). Assim, qualquer FormRequest novo já sai em português sem repetir texto. Regras sem tradução caem no inglês.
+- **`due_date` com formato fixo `Y-m-d`.** A regra `date` aceitava `05/12/2026` e gravava 12 de maio (leitura americana). Com `date_format:Y-m-d` não há ambiguidade.
 - **Rotas de API sem `install:api`.** O `routes/api.php` foi registrado manualmente em `bootstrap/app.php`. O comando `php artisan install:api` também instalaria o Sanctum, que ainda não é necessário.
 
 ## Progresso
@@ -121,6 +123,7 @@ Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `sta
 - [x] `GET /api/tasks` (rota + `TaskController@index`)
 - [x] Service Layer: avaliada na Fase 6 e criada só na Fase 7, junto com o POST (no GET seria só um repasse)
 - [x] `POST /api/tasks` com FormRequest (`StoreTaskRequest`) e `TaskService`
+- [x] Validação revisada: mensagens em português e formato de data fixo
 - [ ] `GET`, `PUT` e `DELETE /api/tasks/{id}`
 - [ ] Tratamento de erros
 - [ ] Testes de feature

@@ -29,7 +29,8 @@ class StoreTaskRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'status' => ['sometimes', Rule::enum(TaskStatus::class)],
-            'due_date' => ['nullable', 'date'],
+            // Formato fixo: 'date' aceitaria "05/12/2026" e gravaria 12 de maio (formato americano).
+            'due_date' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 }
