@@ -93,14 +93,22 @@ docker compose exec app php artisan test                # roda os testes
 | Método | Rota         | Descrição        | Status |
 | ------ | ------------ | ---------------- | ------ |
 | GET    | `/api/tasks` | Listar tarefas   | 200    |
+| POST   | `/api/tasks` | Criar tarefa     | 201 (422 se inválida) |
 
 ```bash
 curl -H "Accept: application/json" http://localhost:8080/api/tasks
+
+curl -X POST -H "Accept: application/json" -H "Content-Type: application/json" \
+  -d '{"title":"Estudar Laravel","description":"Aprender arquitetura backend","status":"pending"}' \
+  http://localhost:8080/api/tasks
 ```
+
+Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `status` (opcional: `pending`, `in_progress` ou `done`; padrão `pending`), `due_date` (opcional, data). Campos fora dessa lista, como `user_id`, são ignorados.
 
 ## Decisões
 
 - **Usuário fixo até existir autenticação.** A autenticação ficou fora da v1, mas a coluna `tasks.user_id` continua obrigatória. Por enquanto, todas as tarefas pertencem ao usuário `test@example.com`, criado pelo `DatabaseSeeder`. Quando o Sanctum entrar, o dono passa a ser `auth()->user()`.
+- **Service só quando há regra.** O `TaskService` não conhece HTTP: recebe o dono e os dados já validados. Quem resolve o dono é o Controller (`TaskController::owner()`), então a troca do usuário fixo pela autenticação acontece só ali.
 - **Rotas de API sem `install:api`.** O `routes/api.php` foi registrado manualmente em `bootstrap/app.php`. O comando `php artisan install:api` também instalaria o Sanctum, que ainda não é necessário.
 
 ## Progresso
@@ -111,8 +119,8 @@ curl -H "Accept: application/json" http://localhost:8080/api/tasks
 - [x] Model `Task` (enum `TaskStatus`) e relacionamento com `User`
 - [x] Seeder com usuário fixo e tarefas de exemplo
 - [x] `GET /api/tasks` (rota + `TaskController@index`)
-- [ ] Service Layer (avaliar)
-- [ ] `POST /api/tasks` com FormRequest
+- [x] Service Layer: avaliada na Fase 6 e criada só na Fase 7, junto com o POST (no GET seria só um repasse)
+- [x] `POST /api/tasks` com FormRequest (`StoreTaskRequest`) e `TaskService`
 - [ ] `GET`, `PUT` e `DELETE /api/tasks/{id}`
 - [ ] Tratamento de erros
 - [ ] Testes de feature
