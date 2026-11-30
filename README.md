@@ -65,8 +65,8 @@ docker compose up -d --build
 docker compose exec app composer install
 docker compose exec app php artisan key:generate
 
-# 4. Criar as tabelas
-docker compose exec app php artisan migrate
+# 4. Criar as tabelas e os dados de exemplo
+docker compose exec app php artisan migrate --seed
 ```
 
 A API fica em `http://localhost:8080`.
@@ -83,15 +83,37 @@ docker compose exec db psql -U task_manager -d task_manager
 docker compose exec app php artisan migrate --pretend   # mostra o SQL sem executar
 docker compose exec app php artisan migrate:status      # quais migrations já rodaram
 docker compose exec app php artisan migrate:rollback    # desfaz o último lote
+docker compose exec app php artisan db:seed             # dados de exemplo (pode rodar mais de uma vez)
+docker compose exec app php artisan route:list --path=api  # rotas da API
 docker compose exec app php artisan test                # roda os testes
 ```
+
+## Endpoints
+
+| Método | Rota         | Descrição        | Status |
+| ------ | ------------ | ---------------- | ------ |
+| GET    | `/api/tasks` | Listar tarefas   | 200    |
+
+```bash
+curl -H "Accept: application/json" http://localhost:8080/api/tasks
+```
+
+## Decisões
+
+- **Usuário fixo até existir autenticação.** A autenticação ficou fora da v1, mas a coluna `tasks.user_id` continua obrigatória. Por enquanto, todas as tarefas pertencem ao usuário `test@example.com`, criado pelo `DatabaseSeeder`. Quando o Sanctum entrar, o dono passa a ser `auth()->user()`.
+- **Rotas de API sem `install:api`.** O `routes/api.php` foi registrado manualmente em `bootstrap/app.php`. O comando `php artisan install:api` também instalaria o Sanctum, que ainda não é necessário.
 
 ## Progresso
 
 - [x] Projeto Laravel 13 + Dockerfile PHP 8.4
 - [x] Docker Compose com Nginx e PostgreSQL
 - [x] Migration da tabela `tasks`
-- [ ] Autenticação com Sanctum
-- [ ] Model `Task` e relacionamento com `User`
-- [ ] CRUD de tarefas (FormRequest, Controller, Policy, Service, Resource)
+- [x] Model `Task` (enum `TaskStatus`) e relacionamento com `User`
+- [x] Seeder com usuário fixo e tarefas de exemplo
+- [x] `GET /api/tasks` (rota + `TaskController@index`)
+- [ ] Service Layer (avaliar)
+- [ ] `POST /api/tasks` com FormRequest
+- [ ] `GET`, `PUT` e `DELETE /api/tasks/{id}`
+- [ ] Tratamento de erros
 - [ ] Testes de feature
+- [ ] Autenticação com Sanctum (fora da v1)
