@@ -28,7 +28,8 @@ class Task extends Model
     {
         return [
             'status' => TaskStatus::class,
-            'due_date' => 'date',
+            // Sem o formato, a data sairia no JSON como "2026-12-05T00:00:00.000000Z".
+            'due_date' => 'date:Y-m-d',
         ];
     }
 

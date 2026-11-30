@@ -115,6 +115,8 @@ Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `sta
 - **Mensagens de validação em português sem duplicar regras.** `APP_LOCALE=pt_BR` e as traduções ficam em `lang/pt_BR/validation.php` (uma mensagem por **regra** e um nome amigável por **campo**). Assim, qualquer FormRequest novo já sai em português sem repetir texto. Regras sem tradução caem no inglês.
 - **`due_date` com formato fixo `Y-m-d`.** A regra `date` aceitava `05/12/2026` e gravava 12 de maio (leitura americana). Com `date_format:Y-m-d` não há ambiguidade.
 - **PUT substitui, não altera parte.** No PUT, `title` e `status` são obrigatórios. `description` e `due_date` omitidos viram `null`. Para alterar só alguns campos existiria o PATCH, que ainda não foi implementado. O `UpdateTaskRequest` estende o `StoreTaskRequest` e só muda a regra do `status`.
+- **Erros esperados x falhas inesperadas.** Não há `try/catch` nos Controllers. Erros esperados (400, 404, 405, 422) viram respostas JSON enxutas, só com `message`, mais `errors` no 422, configuradas em `bootstrap/app.php`. Falhas inesperadas (banco fora, bug) ficam com o tratamento padrão: são registradas em `storage/logs/laravel.log` e respondem 500. Com `APP_DEBUG=true` a resposta traz o trace, para desenvolver. Com `APP_DEBUG=false` (produção) responde só `"Server Error"`.
+- **JSON malformado → 400.** O middleware `RejectMalformedJson` impede que um corpo ilegível seja lido como vazio e responda um 422 enganoso.
 - **Rotas de API sem `install:api`.** O `routes/api.php` foi registrado manualmente em `bootstrap/app.php`. O comando `php artisan install:api` também instalaria o Sanctum, que ainda não é necessário.
 
 ## Progresso
@@ -129,6 +131,6 @@ Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `sta
 - [x] `POST /api/tasks` com FormRequest (`StoreTaskRequest`) e `TaskService`
 - [x] Validação revisada: mensagens em português e formato de data fixo
 - [x] `GET`, `PUT` e `DELETE /api/tasks/{id}` (CRUD completo)
-- [ ] Tratamento de erros
+- [x] Tratamento de erros: 400 para JSON malformado, 404 e 405 sem vazar detalhes internos, `due_date` como `AAAA-MM-DD`
 - [ ] Testes de feature
 - [ ] Autenticação com Sanctum (fora da v1)
