@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreTaskRequest;
+use App\Http\Requests\UpdateTaskRequest;
+use App\Models\Task;
 use App\Models\User;
 use App\Services\TaskService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 
 class TaskController extends Controller
 {
@@ -28,6 +31,33 @@ class TaskController extends Controller
         $task = $this->tasks->create($this->owner(), $request->validated());
 
         return response()->json($task, 201);
+    }
+
+    /**
+     * GET /api/tasks/{task} — consulta uma tarefa.
+     * Route model binding: o Laravel busca a Task pelo id da URL; se não existir, responde 404 sozinho.
+     */
+    public function show(Task $task): Task
+    {
+        return $task;
+    }
+
+    /**
+     * PUT /api/tasks/{task} — substitui uma tarefa.
+     */
+    public function update(UpdateTaskRequest $request, Task $task): Task
+    {
+        return $this->tasks->replace($task, $request->validated());
+    }
+
+    /**
+     * DELETE /api/tasks/{task} — exclui uma tarefa. 204: deu certo e não há nada para devolver.
+     */
+    public function destroy(Task $task): Response
+    {
+        $this->tasks->delete($task);
+
+        return response()->noContent();
     }
 
     /**

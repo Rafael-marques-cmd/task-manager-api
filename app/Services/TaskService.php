@@ -27,4 +27,28 @@ class TaskService
         // A relação preenche o user_id; o cliente nunca escolhe o dono.
         return $owner->tasks()->create($data);
     }
+
+    /**
+     * Substitui a tarefa (semântica de PUT): campo opcional omitido volta a ficar sem valor.
+     *
+     * @param  array{title: string, status: string, description?: string|null, due_date?: string|null}  $data
+     */
+    public function replace(Task $task, array $data): Task
+    {
+        $task->update([
+            'description' => null,
+            'due_date' => null,
+            ...$data,
+        ]);
+
+        return $task;
+    }
+
+    /**
+     * Exclui a tarefa definitivamente (sem lixeira/soft delete na v1).
+     */
+    public function delete(Task $task): void
+    {
+        $task->delete();
+    }
 }
