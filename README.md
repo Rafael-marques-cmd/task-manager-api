@@ -15,19 +15,27 @@ API REST para gerenciamento de tarefas, construída como projeto de estudo de **
 
 ## Arquitetura
 
-Fluxo de uma requisição:
+Fluxo de uma requisição na v1 (ex.: `POST /api/tasks`):
 
 ```
-Route → Middleware (Sanctum) → FormRequest → Controller → Policy → Service → Model → Resource
+curl :8080
+ → nginx (container nginx)            repassa .php via FastCGI
+ → PHP-FPM app:9000 → public/index.php
+ → middleware do grupo api            RejectMalformedJson (400 se o JSON for ilegível)
+ → routes/api.php                     POST /tasks → TaskController@store
+ → StoreTaskRequest                   valida; se falhar, 422 e o controller nem roda
+ → TaskController                     resolve o dono (owner()) e chama o service
+ → TaskService                        regra de negócio, sem conhecer HTTP
+ → Task (Eloquent) → PostgreSQL       INSERT; o banco gera o id
+ → response()->json($task, 201)       casts aplicados (status string, due_date Y-m-d)
 ```
 
-- **FormRequest**: valida os dados de entrada.
+- **FormRequest**: valida os dados de entrada (`StoreTaskRequest`, `UpdateTaskRequest`).
 - **Controller**: fino, só orquestra a requisição.
-- **Policy**: garante que o usuário só acessa as próprias tarefas.
-- **Service**: concentra a regra de negócio.
-- **Resource**: padroniza o JSON de resposta.
+- **Service**: concentra a regra de negócio (`TaskService`).
+- **Model**: Eloquent fala com o banco; não há camada de Repository na v1.
 
-Não há camada de Repository na v1: o Eloquent já cumpre esse papel.
+Planejado para quando a autenticação entrar: middleware Sanctum, Policy (cada usuário só acessa as próprias tarefas) e API Resource para padronizar o JSON.
 
 ## Modelo de dados
 
@@ -108,6 +116,55 @@ curl -X POST -H "Accept: application/json" -H "Content-Type: application/json" \
 
 Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `status` (opcional: `pending`, `in_progress` ou `done`; padrão `pending`), `due_date` (opcional, formato `AAAA-MM-DD`). Campos fora dessa lista, como `user_id`, são ignorados.
 
+### Formato dos erros
+
+```jsonc
+// 422 — validação
+{ "message": "O campo título é obrigatório.", "errors": { "title": ["O campo título é obrigatório."] } }
+
+// 404 — tarefa inexistente ou id não numérico (/api/tasks/abc)
+{ "message": "Recurso não encontrado." }
+
+// 405 — método não suportado na rota
+{ "message": "Método HTTP não permitido nesta rota." }
+
+// 400 — corpo que não é JSON válido
+{ "message": "O corpo da requisição não é um JSON válido." }
+```
+
+## Testes
+
+```bash
+docker compose exec app php artisan test
+```
+
+- Testes de Feature em `tests/Feature/TaskApiTest.php`: listar, criar, validar (título, status, data), consultar, 404, substituir (PUT zera campos omitidos), PUT sem status, excluir e JSON malformado.
+- Rodam em **SQLite em memória** (configurado no `phpunit.xml`) com `RefreshDatabase`: cada teste começa com o banco vazio e o PostgreSQL de desenvolvimento nunca é tocado.
+- Dados falsos vêm das factories (`TaskFactory`, `UserFactory`). O `setUp()` cria o usuário fixo `test@example.com`, que o `TaskController::owner()` procura.
+- **Limitação conhecida:** SQLite é mais permissivo que o PostgreSQL. Ex.: sem o `whereNumber('task')` na rota, `/api/tasks/abc` daria 500 no PostgreSQL (`invalid input syntax for type bigint`), mas 404 no SQLite — os testes não pegariam. Rodar os testes num PostgreSQL de teste seria mais fiel, porém mais lento.
+
+## Docker
+
+| Serviço | Imagem | Porta interna | Porta publicada | Papel |
+| ------- | ------ | ------------- | --------------- | ----- |
+| `nginx` | `nginx:1.27-alpine` | 80 | **8080** | recebe o HTTP e repassa o PHP |
+| `app` | `task-manager-app` (`docker/php/Dockerfile`) | 9000 | — | PHP-FPM rodando o Laravel |
+| `db` | `postgres:17-alpine` | 5432 | **5433** | banco de dados |
+
+- Entre containers, os serviços se acham pelo nome (`DB_HOST=db`, `fastcgi_pass app:9000`) e pela porta **interna** — por isso `DB_PORT=5432`.
+- O código entra no container por **bind mount** (`./:/var/www/html`): editou, o PHP já enxerga, sem rebuild.
+- Os dados do banco ficam no volume nomeado `pgdata`.
+- `restart: unless-stopped`: os containers voltam sozinhos quando o Docker Engine sobe (ex.: a VM do WSL2 desligou por inatividade), a menos que tenham sido parados com `stop`.
+- O `.dockerignore` tira `.git`, `.env`, `vendor` etc. do contexto do build (o Dockerfile não copia código).
+
+| Comando | Containers | Volume `pgdata` (dados) |
+| ------- | ---------- | ----------------------- |
+| `docker compose stop` | parados | mantido |
+| `docker compose down` | removidos | **mantido** |
+| `docker compose down -v` | removidos | **apagado** — refazer `migrate --seed` |
+
+As variáveis `POSTGRES_*` (vindas do `.env`) só valem na primeira criação do volume: mudar a senha depois exige `down -v`.
+
 ## Decisões
 
 - **Usuário fixo até existir autenticação.** A autenticação ficou fora da v1, mas a coluna `tasks.user_id` continua obrigatória. Por enquanto, todas as tarefas pertencem ao usuário `test@example.com`, criado pelo `DatabaseSeeder`. Quando o Sanctum entrar, o dono passa a ser `auth()->user()`.
@@ -132,5 +189,7 @@ Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `sta
 - [x] Validação revisada: mensagens em português e formato de data fixo
 - [x] `GET`, `PUT` e `DELETE /api/tasks/{id}` (CRUD completo)
 - [x] Tratamento de erros: 400 para JSON malformado, 404 e 405 sem vazar detalhes internos, `due_date` como `AAAA-MM-DD`
-- [ ] Testes de feature
+- [x] Testes de feature (`TaskFactory` + `TaskApiTest`, SQLite em memória)
+- [x] Docker revisado: `restart: unless-stopped`, `.dockerignore`, `APP_URL` na porta 8080
+- [ ] PATCH (atualização parcial: regras com `sometimes` e método próprio no service, sem zerar campos)
 - [ ] Autenticação com Sanctum (fora da v1)
