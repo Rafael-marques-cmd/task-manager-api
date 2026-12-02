@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\PatchTaskRequest;
 use App\Http\Requests\StoreTaskRequest;
 use App\Http\Requests\UpdateTaskRequest;
 use App\Models\Task;
@@ -48,6 +49,15 @@ class TaskController extends Controller
     public function update(UpdateTaskRequest $request, Task $task): Task
     {
         return $this->tasks->replace($task, $request->validated());
+    }
+
+    /**
+     * PATCH /api/tasks/{task} — altera só os campos enviados.
+     * validated() devolve apenas as chaves presentes no corpo (por causa do 'sometimes').
+     */
+    public function patch(PatchTaskRequest $request, Task $task): Task
+    {
+        return $this->tasks->update($task, $request->validated());
     }
 
     /**

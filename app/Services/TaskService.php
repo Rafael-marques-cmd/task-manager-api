@@ -45,6 +45,19 @@ class TaskService
     }
 
     /**
+     * Altera só os campos recebidos (semântica de PATCH). Diferente do replace(), não zera nada:
+     * o que não está em $data continua como estava no banco.
+     *
+     * @param  array{title?: string, status?: string, description?: string|null, due_date?: string|null}  $data
+     */
+    public function update(Task $task, array $data): Task
+    {
+        $task->update($data);
+
+        return $task;
+    }
+
+    /**
      * Exclui a tarefa definitivamente (sem lixeira/soft delete na v1).
      */
     public function delete(Task $task): void

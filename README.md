@@ -104,6 +104,7 @@ docker compose exec app php artisan test                # roda os testes
 | POST   | `/api/tasks` | Criar tarefa     | 201 (422 se inválida) |
 | GET    | `/api/tasks/{id}` | Consultar tarefa | 200 (404 se não existir) |
 | PUT    | `/api/tasks/{id}` | Substituir tarefa | 200 (404 / 422) |
+| PATCH  | `/api/tasks/{id}` | Alterar só os campos enviados | 200 (404 / 422) |
 | DELETE | `/api/tasks/{id}` | Excluir tarefa    | 204 sem corpo (404 se não existir) |
 
 ```bash
@@ -138,7 +139,7 @@ Campos do POST: `title` (obrigatório, até 255), `description` (opcional), `sta
 docker compose exec app php artisan test
 ```
 
-- Testes de Feature em `tests/Feature/TaskApiTest.php`: listar, criar, validar (título, status, data), consultar, 404, substituir (PUT zera campos omitidos), PUT sem status, excluir e JSON malformado.
+- Testes de Feature em `tests/Feature/TaskApiTest.php`: listar, criar, validar (título, status, data), consultar, 404, substituir (PUT zera campos omitidos), PUT sem status, PATCH (só os campos enviados, `null` apaga, validação, 404), excluir e JSON malformado.
 - Rodam em **SQLite em memória** (configurado no `phpunit.xml`) com `RefreshDatabase`: cada teste começa com o banco vazio e o PostgreSQL de desenvolvimento nunca é tocado.
 - Dados falsos vêm das factories (`TaskFactory`, `UserFactory`). O `setUp()` cria o usuário fixo `test@example.com`, que o `TaskController::owner()` procura.
 - **Limitação conhecida:** SQLite é mais permissivo que o PostgreSQL. Ex.: sem o `whereNumber('task')` na rota, `/api/tasks/abc` daria 500 no PostgreSQL (`invalid input syntax for type bigint`), mas 404 no SQLite — os testes não pegariam. Rodar os testes num PostgreSQL de teste seria mais fiel, porém mais lento.
@@ -171,7 +172,8 @@ As variáveis `POSTGRES_*` (vindas do `.env`) só valem na primeira criação do
 - **Service só quando há regra.** O `TaskService` não conhece HTTP: recebe o dono e os dados já validados. Quem resolve o dono é o Controller (`TaskController::owner()`), então a troca do usuário fixo pela autenticação acontece só ali.
 - **Mensagens de validação em português sem duplicar regras.** `APP_LOCALE=pt_BR` e as traduções ficam em `lang/pt_BR/validation.php` (uma mensagem por **regra** e um nome amigável por **campo**). Assim, qualquer FormRequest novo já sai em português sem repetir texto. Regras sem tradução caem no inglês.
 - **`due_date` com formato fixo `Y-m-d`.** A regra `date` aceitava `05/12/2026` e gravava 12 de maio (leitura americana). Com `date_format:Y-m-d` não há ambiguidade.
-- **PUT substitui, não altera parte.** No PUT, `title` e `status` são obrigatórios. `description` e `due_date` omitidos viram `null`. Para alterar só alguns campos existiria o PATCH, que ainda não foi implementado. O `UpdateTaskRequest` estende o `StoreTaskRequest` e só muda a regra do `status`.
+- **PUT substitui, não altera parte.** No PUT, `title` e `status` são obrigatórios. `description` e `due_date` omitidos viram `null`. O `UpdateTaskRequest` estende o `StoreTaskRequest` e só muda a regra do `status`.
+- **PATCH altera só o que vier.** O `PatchTaskRequest` usa `sometimes` em todas as regras: campo omitido não é validado nem alterado. Se vier, `title` e `status` não podem ser vazios; `description` e `due_date` aceitam `null`, que apaga o valor de propósito (omitir ≠ mandar `null`). O service tem um método próprio (`TaskService::update`), porque o `replace()` do PUT zera os campos omitidos. Corpo vazio (`{}`) responde 200 sem alterar nada.
 - **Erros esperados x falhas inesperadas.** Não há `try/catch` nos Controllers. Erros esperados (400, 404, 405, 422) viram respostas JSON enxutas, só com `message`, mais `errors` no 422, configuradas em `bootstrap/app.php`. Falhas inesperadas (banco fora, bug) ficam com o tratamento padrão: são registradas em `storage/logs/laravel.log` e respondem 500. Com `APP_DEBUG=true` a resposta traz o trace, para desenvolver. Com `APP_DEBUG=false` (produção) responde só `"Server Error"`.
 - **JSON malformado → 400.** O middleware `RejectMalformedJson` impede que um corpo ilegível seja lido como vazio e responda um 422 enganoso.
 - **Rotas de API sem `install:api`.** O `routes/api.php` foi registrado manualmente em `bootstrap/app.php`. O comando `php artisan install:api` também instalaria o Sanctum, que ainda não é necessário.
@@ -191,5 +193,5 @@ As variáveis `POSTGRES_*` (vindas do `.env`) só valem na primeira criação do
 - [x] Tratamento de erros: 400 para JSON malformado, 404 e 405 sem vazar detalhes internos, `due_date` como `AAAA-MM-DD`
 - [x] Testes de feature (`TaskFactory` + `TaskApiTest`, SQLite em memória)
 - [x] Docker revisado: `restart: unless-stopped`, `.dockerignore`, `APP_URL` na porta 8080
-- [ ] PATCH (atualização parcial: regras com `sometimes` e método próprio no service, sem zerar campos)
+- [x] PATCH (atualização parcial: regras com `sometimes` e método próprio no service, sem zerar campos)
 - [ ] Autenticação com Sanctum (fora da v1)

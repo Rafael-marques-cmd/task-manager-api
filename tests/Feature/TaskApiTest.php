@@ -140,6 +140,66 @@ class TaskApiTest extends TestCase
             ->assertJsonValidationErrors(['status']);
     }
 
+    public function test_patch_changes_only_the_sent_fields(): void
+    {
+        $task = Task::factory()->for($this->owner)->create([
+            'title' => 'Título original',
+            'description' => 'Descrição mantida',
+            'status' => 'pending',
+            'due_date' => '2026-12-20',
+        ]);
+
+        $response = $this->patchJson("/api/tasks/{$task->id}", ['status' => 'done']);
+
+        // Diferente do PUT: o que não foi enviado continua como estava.
+        $response->assertOk()
+            ->assertJson([
+                'title' => 'Título original',
+                'description' => 'Descrição mantida',
+                'status' => 'done',
+                'due_date' => '2026-12-20',
+            ]);
+
+        $this->assertDatabaseHas('tasks', [
+            'id' => $task->id,
+            'status' => 'done',
+            'description' => 'Descrição mantida',
+        ]);
+    }
+
+    public function test_patch_with_null_clears_an_optional_field(): void
+    {
+        $task = Task::factory()->for($this->owner)->create(['due_date' => '2026-12-20']);
+
+        $response = $this->patchJson("/api/tasks/{$task->id}", ['due_date' => null]);
+
+        // Enviar null é diferente de omitir: aqui o cliente pediu para apagar o prazo.
+        $response->assertOk()->assertJson(['due_date' => null]);
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'due_date' => null]);
+    }
+
+    public function test_patch_rejects_empty_title_and_invalid_status(): void
+    {
+        $task = Task::factory()->for($this->owner)->create();
+
+        $response = $this->patchJson("/api/tasks/{$task->id}", [
+            'title' => '',
+            'status' => 'arquivada',
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['title', 'status']);
+
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'title' => $task->title]);
+    }
+
+    public function test_patch_returns_404_for_a_missing_task(): void
+    {
+        $this->patchJson('/api/tasks/999', ['status' => 'done'])
+            ->assertNotFound()
+            ->assertExactJson(['message' => 'Recurso não encontrado.']);
+    }
+
     public function test_deletes_a_task(): void
     {
         $task = Task::factory()->for($this->owner)->create();
